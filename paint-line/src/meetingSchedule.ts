@@ -138,8 +138,8 @@ function allTriggeredForWeek(
  * Forms that should block the tablet now (oldest trigger first):
  * - every shift in the active week whose trigger has passed (day 14:30/15:00,
  *   evening 22:30/23:00, night 06:30/07:00 next calendar morning)
- * - a held previous week does not queue the new week; that week opens
- *   from the Go to Next Week button
+ * - viewing a past week lists that week's triggered forms; the current week
+ *   stays available from the week buttons even if forms are still open
  * - on Monday, Sunday evening/night from the previous week (week rollover)
  *
  * Overdue slots stay until submitted — we never drop forms older than
@@ -155,8 +155,7 @@ function dueCandidates(
   const out: DueSlot[] = [];
 
   if (week < calendarWeek) {
-    // Stay on the week being finished. The next week opens only from
-    // "Go to Next Week", not from the last form's submit.
+    // The week on screen is a past week. List its triggered forms only.
     out.push(...allTriggeredForWeek(week, now, at));
     return uniqueDueSlots(out);
   }

@@ -10,8 +10,6 @@ import {
   dueMeetingCandidates,
   dueRepaintCandidates,
   previousWeekStart,
-  weekHasPendingSubmissions,
-  weekWasStarted,
   type DueSlot,
 } from "./meetingSchedule";
 import {
@@ -45,7 +43,7 @@ import {
   type ShiftId,
   type WeeklyReport,
 } from "./model";
-import { getLastWeek, getOpenWeek, loadReport, saveReport, setOpenWeek } from "./storage";
+import { loadReport, saveReport } from "./storage";
 
 type PendingSubmit =
   | { kind: "orders" }
@@ -90,16 +88,7 @@ function firstOpenSlot(
 }
 
 function initialWeek(): string {
-  const calendar = getMonday(clockNow());
-  const previous = previousWeekStart(calendar);
-  const open = getOpenWeek();
-  // After "Go to Next Week", stay on that week. A later save of the finished
-  // week must not pull the tablet back.
-  if (open === calendar) return calendar;
-  if (open === previous) return previous;
-  const last = getLastWeek();
-  if (last === previous) return previous;
-  return calendar;
+  return getMonday(clockNow());
 }
 
 export default function App() {
@@ -212,99 +201,10 @@ export default function App() {
     };
   }, []);
 
-  const pendingHold = useMemo(
-    () => weekHasPendingSubmissions(report, clockNow()),
-    [report, nowTick],
-  );
   const calendarWeek = useMemo(() => getMonday(clockNow()), [nowTick]);
-  const holdingLastWeek = weekStart < calendarWeek;
-  const startedWeek = useMemo(() => weekWasStarted(report), [report]);
-  const canGoToNextWeek =
-    holdingLastWeek &&
-    report.weekStart === weekStart &&
-    startedWeek &&
-    !pendingHold &&
-    saveState !== "loading";
-
-  useEffect(() => {
-    if (saveState === "loading") return;
-    const previous = previousWeekStart(calendarWeek);
-
-    if (weekStart === previous) {
-      // Only auto-leave an empty/unstarted prior week. A started week that is
-      // fully submitted waits for an explicit "Go to next week" tap so the
-      // last save is not cancelled by a weekStart reload race.
-      if (report.weekStart === previous && !pendingHold && !startedWeek) {
-        setWeekStart(calendarWeek);
-        setScreen("overview");
-      }
-      return;
-    }
-
-    if (weekStart < previous) {
-      setWeekStart(previous);
-      setScreen("overview");
-    }
-  }, [
-    weekStart,
-    saveState,
-    pendingHold,
-    calendarWeek,
-    report.weekStart,
-    startedWeek,
-  ]);
-
-  useEffect(() => {
-    if (saveState === "loading") return;
-    if (weekStart !== calendarWeek) return;
-    // The user already left the finished week. Do not send them back.
-    if (getOpenWeek() === calendarWeek) return;
-    let cancelled = false;
-    const previous = previousWeekStart(calendarWeek);
-    loadReport(previous).then((previousReport) => {
-      if (cancelled) return;
-      if (getOpenWeek() === calendarWeek) return;
-      if (weekHasPendingSubmissions(previousReport, clockNow())) {
-        setWeekStart(previous);
-        setScreen("overview");
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [weekStart, saveState, calendarWeek]);
-
-  useEffect(() => {
-    const previous = previousWeekStart(calendarWeek);
-    if (saveState === "loading") return;
-    if (weekStart !== previous) return;
-    if (report.weekStart !== previous || pendingHold || !startedWeek) return;
-    if (getOpenWeek() === calendarWeek) {
-      setWeekStart(calendarWeek);
-      setScreen("overview");
-      return;
-    }
-    // The finished week is on screen only until the next week has been opened.
-    // Work already saved on the next week means that open already happened.
-    let cancelled = false;
-    loadReport(calendarWeek).then((nextReport) => {
-      if (cancelled) return;
-      if (!weekWasStarted(nextReport)) return;
-      setOpenWeek(calendarWeek);
-      setWeekStart(calendarWeek);
-      setScreen("overview");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    weekStart,
-    saveState,
-    calendarWeek,
-    report.weekStart,
-    pendingHold,
-    startedWeek,
-  ]);
+  const previousWeek = previousWeekStart(calendarWeek);
+  const onCurrentWeek = weekStart === calendarWeek;
+  const onPreviousWeek = weekStart === previousWeek;
 
   const dueRepaint = useMemo(() => {
     void nowTick;
@@ -479,22 +379,14 @@ export default function App() {
     return `${startFr} – ${endFr}  ·  ${start} – ${end}`;
   }, [weekStart]);
 
-  async function goToNextWeek() {
-    if (!canGoToNextWeek) return;
-    // Remember the choice before the save, so a refresh stays on the new week
-    // even if that save records the finished week as the latest write.
-    setOpenWeek(calendarWeek);
-    // Flush the held week's last submission before swapping weekStart so the
-    // load effect cannot cancel the debounced save and reload stale data.
-    setSaveState("saving");
-    try {
-      await saveReport(reportRef.current);
-      setSaveState("saved");
-    } catch {
-      setSaveState("local");
+  function showWeek(target: string) {
+    if (target === weekStart || target > calendarWeek) return;
+    const leaving = reportRef.current;
+    if (leaving.weekStart === weekStart && saveState !== "loading") {
+      void saveReport(leaving);
     }
-    setWeekStart(calendarWeek);
     setScreen("overview");
+    setWeekStart(target);
   }
 
   function commitReport(next: WeeklyReport) {
@@ -670,23 +562,13 @@ export default function App() {
           </div>
           <div className="week-label">
             <span>
-              {holdingLastWeek
-                ? "Semaine précédente / Previous week"
-                : "Semaine en cours / Current week"}
+              {onCurrentWeek
+                ? "Semaine en cours / Current week"
+                : onPreviousWeek
+                  ? "Semaine précédente / Previous week"
+                  : "Semaine antérieure / Earlier week"}
             </span>
             <strong>{weekLabel}</strong>
-            {holdingLastWeek && !canGoToNextWeek ? (
-              <em className="week-hold">
-                Envoyez les formulaires restants pour ouvrir la nouvelle
-                semaine. / Submit remaining forms to open the new week.
-              </em>
-            ) : null}
-            {canGoToNextWeek ? (
-              <em className="week-hold week-hold-ready">
-                Semaine complète — passez à la suivante. / Week complete —
-                Go to Next Week.
-              </em>
-            ) : null}
             {loadFailed ? (
               <em className="week-hold">
                 Chargement interrompu — les formulaires déjà envoyés restent
@@ -706,31 +588,38 @@ export default function App() {
                 ? "Tablette seulement / Saved on tablet"
                 : "Enregistré / Saved"}
           </span>
-          {canGoToNextWeek ? (
+          <button
+            type="button"
+            className="ghost-btn week-switch-btn"
+            onClick={() => showWeek(previousWeekStart(weekStart))}
+          >
+            Semaine précédente / Previous week
+          </button>
+          {weekStart < previousWeek ? (
             <button
               type="button"
-              className="primary-btn next-week-btn"
-              onClick={() => {
-                void goToNextWeek();
-              }}
+              className="ghost-btn week-switch-btn"
+              onClick={() => showWeek(isoDate(addDays(weekStart, 7)))}
             >
-              Aller à la semaine suivante / Go to Next Week
+              Semaine suivante / Next week
             </button>
           ) : null}
+          {onCurrentWeek ? null : (
+            <button
+              type="button"
+              className="primary-btn week-switch-btn"
+              onClick={() => showWeek(calendarWeek)}
+            >
+              Semaine en cours / Current week
+            </button>
+          )}
         </div>
       </header>
 
       </div>
 
       {screen === "overview" ? (
-        <Overview
-          report={report}
-          canGoToNextWeek={canGoToNextWeek}
-          onGoToNextWeek={() => {
-            void goToNextWeek();
-          }}
-          onOpen={openForm}
-        />
+        <Overview report={report} onOpen={openForm} />
       ) : (
         <>
           <main className={`form-stage shift-${shift}`}>
@@ -887,13 +776,9 @@ export default function App() {
 
 function Overview({
   report,
-  canGoToNextWeek,
-  onGoToNextWeek,
   onOpen,
 }: {
   report: WeeklyReport;
-  canGoToNextWeek: boolean;
-  onGoToNextWeek: () => void;
   onOpen: (shift: ShiftId, screen: Screen, day?: DayId) => void;
 }) {
   return (
@@ -905,21 +790,6 @@ function Overview({
         Each shift has 7 daily order lists (Monday–Sunday), 1 daily meeting page
         and a daily repaint &amp; bad material form.
       </p>
-      {canGoToNextWeek ? (
-        <div className="next-week-banner">
-          <p>
-            Tous les formulaires de la semaine sont envoyés. /
-            All forms for this week are submitted.
-          </p>
-          <button
-            type="button"
-            className="primary-btn next-week-btn"
-            onClick={onGoToNextWeek}
-          >
-            Aller à la semaine suivante / Go to Next Week
-          </button>
-        </div>
-      ) : null}
       <div className="shift-columns">
         {SHIFTS.map((id) => {
           const data = report.shifts[id];

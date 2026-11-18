@@ -138,6 +138,7 @@ textarea {
   color: #9fdfb0;
 }
 
+.week-switch-btn,
 .next-week-btn {
   min-height: 40px;
   padding: 0 16px;

@@ -120,10 +120,11 @@ function check(name, ok, detail) {
   await page.waitForSelector(".meeting-popup", { state: "detached", timeout: 8000 });
   await page.waitForTimeout(1500);
   const still = await page.locator(".meeting-popup").count();
-  const button = await page.getByRole("button", { name: "Go to Next Week" }).count();
+  const onCurrent = await page.locator("text=Semaine en cours / Current week").count();
+  const previousBtn = await page.getByRole("button", { name: "Previous week" }).count();
   const loading = (await pill(page)).includes("Chargement");
   check("popup stays closed after submit", still === 0, `popups=${still}`);
-  check("next week button is shown", button > 0, `buttons=${button}`);
+  check("stays on the current week", onCurrent > 0 && previousBtn > 0, `current=${onCurrent} previous=${previousBtn}`);
   check("not stuck loading after submit", !loading, await pill(page));
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector(".save-pill.saved, .save-pill.local", { timeout: 15000 });
@@ -171,11 +172,11 @@ function check(name, ok, detail) {
   await page.waitForSelector(".save-pill.saved, .save-pill.local", { timeout: 15000 });
   await page.waitForTimeout(1200);
   const popup = await page.locator(".meeting-popup").count();
-  const button = await page.getByRole("button", { name: "Go to Next Week" }).count();
+  const onCurrent = await page.locator("text=Semaine en cours / Current week").count();
   check(
     "stale tablet copy does not reopen sent forms",
-    popup === 0 && button > 0,
-    `popup=${popup} buttons=${button}`,
+    popup === 0 && onCurrent > 0,
+    `popup=${popup} current=${onCurrent}`,
   );
   check("stale reload is not stuck loading", !(await pill(page)).includes("Chargement"), await pill(page));
   await page.close();

@@ -252,12 +252,12 @@ const context = await browser.newContext({
   await page.goto(`${BASE}/?at=${encodeURIComponent(CURRENT_AT)}`, {
     waitUntil: "networkidle",
   });
-  await page.waitForSelector("text=Semaine précédente / Previous week");
+  await page.waitForSelector("text=Semaine en cours / Current week");
   await page.waitForSelector(".save-pill.saved, .save-pill.local", {
     timeout: 15_000,
   });
   const btn = page.getByRole("button", {
-    name: "Aller à la semaine suivante / Go to next week",
+    name: "Semaine précédente / Previous week",
   });
   await btn.first().waitFor({ state: "visible", timeout: 10_000 });
   await page.screenshot({
@@ -266,9 +266,13 @@ const context = await browser.newContext({
   });
   const countBefore = await btn.count();
   await btn.first().click();
-  await page.waitForSelector("text=Semaine en cours / Current week", {
-    timeout: 10_000,
-  });
+  await page.waitForFunction(() =>
+    /Previous week/.test(document.querySelector(".week-label span")?.textContent || ""),
+  );
+  await page.getByRole("button", { name: "Semaine en cours / Current week" }).click();
+  await page.waitForFunction(() =>
+    /Current week/.test(document.querySelector(".week-label span")?.textContent || ""),
+  );
   await page.screenshot({
     path: `${ARTIFACT_DIR}/next-week-after-advance.png`,
     fullPage: true,
@@ -308,16 +312,15 @@ const context = await browser.newContext({
   await page.goto(`${BASE}/?at=${encodeURIComponent(CURRENT_AT)}`, {
     waitUntil: "networkidle",
   });
-  await page.waitForSelector("text=Semaine précédente / Previous week");
+  await page.waitForSelector("text=Semaine en cours / Current week");
   await page.waitForSelector(".save-pill.saved, .save-pill.local", {
     timeout: 15_000,
   });
-  // Give effects a beat
   await page.waitForTimeout(500);
-  const btn = page.getByRole("button", {
-    name: "Aller à la semaine suivante / Go to next week",
-  });
-  const visible = await btn.count();
+  const currentLabel = await page.locator(".week-label span").innerText();
+  const previousBtn = await page
+    .getByRole("button", { name: "Semaine précédente / Previous week" })
+    .count();
   await page.screenshot({
     path: `${ARTIFACT_DIR}/next-week-button-hidden-while-pending.png`,
     fullPage: true,
@@ -326,7 +329,8 @@ const context = await browser.newContext({
     JSON.stringify(
       {
         scenario: "pending-last-order",
-        buttonCount: visible,
+        opensOnCurrentWeek: /Current week/.test(currentLabel),
+        previousButtonCount: previousBtn,
         holdMessageVisible: await page
           .locator("text=Submit remaining forms")
           .count(),
@@ -335,8 +339,8 @@ const context = await browser.newContext({
       2,
     ),
   );
-  if (visible !== 0) {
-    console.error("FAIL: button should be hidden while an order is pending");
+  if (!/Current week/.test(currentLabel) || previousBtn < 1) {
+    console.error("FAIL: unfinished last week should not hide the current week");
     process.exit(1);
   }
   await page.close();
