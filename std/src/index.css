@@ -471,6 +471,96 @@ button, input, textarea { font: inherit; touch-action: manipulation; }
 }
 .locked-banner small { display: block; margin-top: 2px; font-weight: 600; }
 
+.meeting-popup {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  overflow: auto;
+  padding: 12px;
+  background: rgba(16, 18, 28, 0.78);
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.meeting-popup-card {
+  width: min(640px, 100%);
+  margin: 0 auto;
+}
+
+.meeting-popup-banner {
+  color: #fff;
+  padding: 14px 16px 12px;
+  border-radius: 16px 16px 0 0;
+}
+
+.meeting-popup-banner-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 2px;
+}
+
+.meeting-popup-banner-top .kicker {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.meeting-popup-exit {
+  flex: none;
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  background: rgba(0, 0, 0, 0.22);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.meeting-popup-exit:active {
+  background: rgba(0, 0, 0, 0.38);
+}
+
+.meeting-popup-banner.shift-day {
+  background: var(--day);
+}
+
+.meeting-popup-banner.shift-evening {
+  background: var(--evening);
+}
+
+.meeting-popup-banner h2 {
+  margin: 4px 0 8px;
+  font-size: 22px;
+}
+
+.meeting-popup-banner h2 small {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.meeting-popup-banner p {
+  margin: 0;
+  line-height: 1.45;
+  font-size: 14px;
+}
+
+.meeting-popup-body {
+  background: var(--sheet);
+  padding: 16px;
+  border-radius: 0 0 16px 16px;
+}
+
+.meeting-popup-body .submit-btn {
+  width: 100%;
+}
+
 .confirm-overlay {
   position: fixed;
   inset: 0;

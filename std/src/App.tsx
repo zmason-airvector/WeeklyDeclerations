@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmSubmit } from "./components/ConfirmSubmit";
 import { FaultyForm } from "./components/FaultyForm";
 import { FiveSForm } from "./components/FiveSForm";
@@ -6,8 +6,10 @@ import { FormNav } from "./components/FormNav";
 import { G11Form } from "./components/G11Form";
 import { ShiftHome, ShiftMenu } from "./components/Overview";
 import { PerformanceForm } from "./components/PerformanceForm";
+import { ShiftHandover } from "./components/ShiftHandover";
 import { SignatureForm } from "./components/SignatureForm";
 import { SstForm } from "./components/SstForm";
+import { dueShiftKey, firstDueShift } from "./shiftSchedule";
 import {
   addDays,
   dayIdOn,
@@ -72,6 +74,9 @@ export default function App() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [pending, setPending] = useState<FormRef | null>(null);
+  const [dismissedPopups, setDismissedPopups] = useState<Set<string>>(
+    () => new Set(),
+  );
   const skipSave = useRef(true);
   const reportRef = useRef(report);
   reportRef.current = report;
@@ -148,6 +153,50 @@ export default function App() {
   const ready = report.weekStart === weekStart && saveState !== "loading" && !loadFailed;
   const canLeaveWeek = saveState !== "saving" && (saveState !== "loading" || loadFailed);
   const canGoForward = nextWeekStart(weekStart) <= calendar;
+
+  const dueShift = useMemo(
+    () =>
+      ready
+        ? firstDueShift(new Date(now), weekStart, report, dismissedPopups)
+        : null,
+    [ready, now, weekStart, report, dismissedPopups],
+  );
+  const popupOpen = Boolean(dueShift);
+
+  const dismissBlockingPopup = useCallback(() => {
+    if (!dueShift) return;
+    setDismissedPopups((prev) => {
+      const next = new Set(prev);
+      next.add(dueShiftKey(dueShift));
+      return next;
+    });
+  }, [dueShift]);
+
+  useEffect(() => {
+    if (!popupOpen) return;
+    const scrollY = window.scrollY;
+    const body = document.body;
+    const previous = {
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width,
+    };
+    body.style.position = "fixed";
+    body.style.top = `-${scrollY}px`;
+    body.style.left = "0";
+    body.style.right = "0";
+    body.style.width = "100%";
+    return () => {
+      body.style.position = previous.position;
+      body.style.top = previous.top;
+      body.style.left = previous.left;
+      body.style.right = previous.right;
+      body.style.width = previous.width;
+      window.scrollTo(0, scrollY);
+    };
+  }, [popupOpen]);
 
   const friday = useMemo(() => {
     const end = isoDate(addDays(weekStart, 4));
@@ -355,6 +404,23 @@ export default function App() {
         onCancel={() => setPending(null)}
         onConfirm={confirmSubmit}
       />
+
+      {dueShift ? (
+        <ShiftHandover
+          key={dueShiftKey(dueShift)}
+          due={dueShift}
+          onExit={() => {
+            dismissBlockingPopup();
+            setScreen({ kind: "shifts" });
+            window.scrollTo({ top: 0, behavior: "auto" });
+          }}
+          onOpen={() => {
+            dismissBlockingPopup();
+            setScreen({ kind: "menu", shift: dueShift.shift });
+            window.scrollTo({ top: 0, behavior: "auto" });
+          }}
+        />
+      ) : null}
     </div>
   );
 }
